@@ -12,10 +12,11 @@ module PgpoolNoLoadBalance
   class PostgreSQLAdapterMissing < StandardError; end
 
   def self.force
+    previous = Thread.current[:pgpool_nlb_force]
     Thread.current[:pgpool_nlb_force] = true
     yield
   ensure
-    Thread.current[:pgpool_nlb_force] = false
+    Thread.current[:pgpool_nlb_force] = previous
   end
 
   def self.force?
