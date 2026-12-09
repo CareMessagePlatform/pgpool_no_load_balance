@@ -11,8 +11,19 @@ module PgpoolNoLoadBalance
 
   class PostgreSQLAdapterMissing < StandardError; end
 
+  def self.force
+    Thread.current[:pgpool_nlb_force] = true
+    yield
+  ensure
+    Thread.current[:pgpool_nlb_force] = false
+  end
+
+  def self.force?
+    !!Thread.current[:pgpool_nlb_force]
+  end
+
   def self.setup!
-    unless ::ActiveRecord::Base.respond_to?(:postgresql_connection)
+    unless defined?(::ActiveRecord::ConnectionAdapters::PostgreSQLAdapter)
       raise PostgreSQLAdapterMissing, "No postgresql adapter specified by 'config/database.yml', or 'ActiveRecord::Base.establish_connection' method is not called."
     end
     ::ActiveRecord::Base.extend PgpoolNoLoadBalance::ActiveRecord::Querying
@@ -20,6 +31,14 @@ module PgpoolNoLoadBalance
     ::ActiveRecord::Relation::VALID_UNSCOPING_VALUES << :pgpool_nlb
     ::Arel::SelectManager.include PgpoolNoLoadBalance::Arel::SelectManager
     ::ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.prepend PgpoolNoLoadBalance::ActiveRecord::ConnectionAdapters::PostgreSQLAdapter
-    ::ActiveRecord::ExplainSubscriber.prepend PgpoolNoLoadBalance::ActiveRecord::ExplainSubscriber
+    explain_subscriber.prepend PgpoolNoLoadBalance::ActiveRecord::ExplainSubscriber
+  end
+
+  def self.explain_subscriber
+    if defined?(::ActiveRecord::ExplainRegistry::Subscriber)
+      ::ActiveRecord::ExplainRegistry::Subscriber
+    else
+      ::ActiveRecord::ExplainSubscriber
+    end
   end
 end
